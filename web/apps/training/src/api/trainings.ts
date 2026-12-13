@@ -1,5 +1,5 @@
 import { http } from './http'
-import type { List, NewTraining, Shot, Training, TrainingPatch, TrainingStats, TrainingStatus } from './types'
+import type { List, NewTraining, Shot, ShotReplay, Training, TrainingPatch, TrainingStats, TrainingStatus } from './types'
 
 export interface TrainingFilter {
   stream?: string
@@ -22,4 +22,7 @@ export const trainingsApi = {
   stats: (id: number, signal?: AbortSignal) => http.get<TrainingStats>(`/trainings/${id}/stats`, undefined, signal),
   shots: (id: number, page: { limit?: number; offset?: number } = {}, signal?: AbortSignal) =>
     http.get<List<Shot>>(`/trainings/${id}/shots`, page, signal),
+  /** Повторы ударов тренировки одним ответом; удары без повтора в него не входят. */
+  replays: (id: number, signal?: AbortSignal) =>
+    http.get<List<ShotReplay>>(`/trainings/${id}/replays`, undefined, signal),
 }

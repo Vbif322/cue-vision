@@ -409,6 +409,22 @@ func (s *Server) trainingShots(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func (s *Server) trainingReplays(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	if _, err := s.store.GetTraining(r.Context(), id); err != nil {
+		return err
+	}
+	items, err := s.store.ListTrainingReplays(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, list[store.ShotReplay]{Items: items})
+	return nil
+}
+
 func (s *Server) getShot(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r)
 	if err != nil {
@@ -419,6 +435,19 @@ func (s *Server) getShot(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	writeJSON(w, http.StatusOK, shot)
+	return nil
+}
+
+func (s *Server) getShotReplay(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	replay, err := s.store.GetShotReplay(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, replay)
 	return nil
 }
 

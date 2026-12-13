@@ -73,8 +73,10 @@ func (s *Server) Handler() http.Handler {
 	route("POST /api/v1/trainings/{id}/finish", s.finishTraining)
 	route("GET /api/v1/trainings/{id}/stats", s.trainingStats)
 	route("GET /api/v1/trainings/{id}/shots", s.trainingShots)
+	route("GET /api/v1/trainings/{id}/replays", s.trainingReplays)
 
 	route("GET /api/v1/shots/{id}", s.getShot)
+	route("GET /api/v1/shots/{id}/replay", s.getShotReplay)
 
 	route("POST /api/v1/players", s.createPlayer)
 	route("GET /api/v1/players", s.listPlayers)
