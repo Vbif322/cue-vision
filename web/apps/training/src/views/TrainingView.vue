@@ -1,18 +1,26 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { trainingsApi } from '@/api'
+import { trainingsApi, type ShotReplay } from '@/api'
+import ReplayCard from '@/components/ReplayCard.vue'
 import StatTile from '@/components/StatTile.vue'
 import { useAsync } from '@/composables/useAsync'
-import { formatDateTime, formatDuration, formatNumber, formatPercent, formatTime, outcomeLabel, pocketLabel } from '@/lib/format'
+import { formatDateTime, formatDuration, formatNumber, formatPercent, pocketLabel } from '@/lib/format'
 
 const props = defineProps<{ id: number }>()
 
 const stats = useAsync((signal) => trainingsApi.stats(props.id, signal), [() => props.id])
 const shots = useAsync((signal) => trainingsApi.shots(props.id, { limit: 200 }, signal), [() => props.id])
+const replays = useAsync((signal) => trainingsApi.replays(props.id, signal), [() => props.id])
 
 const training = computed(() => stats.data.value?.training)
 const s = computed(() => stats.data.value?.stats)
+
+const replayByShot = computed(() => {
+  const map = new Map<number, ShotReplay>()
+  for (const r of replays.data.value?.items ?? []) map.set(r.shot_id, r)
+  return map
+})
 </script>
 
 <template>
@@ -62,33 +70,21 @@ const s = computed(() => stats.data.value?.stats)
       </table>
 
       <h2>Удары</h2>
+      <p class="muted">
+        Схемы по координатам, которые увидела система. Наведите на удар, чтобы проиграть повтор.
+      </p>
       <p v-if="shots.error.value" class="error">Не удалось загрузить удары: {{ shots.error.value.message }}</p>
-      <table v-else-if="shots.data.value">
-        <thead>
-          <tr>
-            <th>№</th>
-            <th>Время</th>
-            <th>Первый контакт</th>
-            <th>Забиты</th>
-            <th>Исход</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="shot in shots.data.value.items" :key="shot.id" :class="{ muted: shot.status !== 'closed' }">
-            <td>{{ shot.shot_no }}</td>
-            <td>{{ formatTime(shot.started_at) }}</td>
-            <td>{{ shot.first_contact ?? '—' }}</td>
-            <td>{{ shot.pocketed.join(', ') || '—' }}</td>
-            <td>
-              <template v-if="shot.status === 'rejected'">не удар: {{ shot.reject_reason }}</template>
-              <template v-else-if="shot.status === 'aborted'">прерван</template>
-              <span v-else-if="shot.outcome" :class="`outcome outcome--${shot.outcome}`">
-                {{ outcomeLabel[shot.outcome] }}
-              </span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <p v-else-if="replays.error.value" class="error">
+        Не удалось загрузить повторы: {{ replays.error.value.message }}
+      </p>
+      <div v-else-if="shots.data.value" class="shots">
+        <ReplayCard
+          v-for="shot in shots.data.value.items"
+          :key="shot.id"
+          :shot="shot"
+          :replay="replayByShot.get(shot.id)"
+        />
+      </div>
     </template>
   </section>
 </template>
@@ -100,12 +96,9 @@ const s = computed(() => stats.data.value?.stats)
   gap: 12px;
   margin: 16px 0 24px;
 }
-.outcome--pot {
-  color: var(--pot);
-  font-weight: 500;
-}
-.outcome--miss,
-.outcome--in_off {
-  color: var(--miss);
+.shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
 }
 </style>

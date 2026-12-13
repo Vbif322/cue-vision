@@ -206,3 +206,43 @@ export interface UserPatch {
   role?: Role
   password?: string
 }
+
+// --- повтор удара (GET /shots/{id}/replay, shot_replay в EVENTS.md §4.6) ---
+
+/** Статус точки траектории, как в positions детектора; null — шара в этот момент нет. */
+export type ReplayStatus = 'seen' | 'bridged' | 'hidden' | 'unconfirmed' | 'pocket' | null
+
+export interface ReplayBall {
+  id: string
+  color?: string
+  /** Точка на каждый отсчёт times; одна точка — шар стоял весь отрезок; null — шара нет. */
+  path: ([number, number] | null)[]
+  /** [индекс отсчёта, статус] в местах смены статуса. */
+  status: [number, ReplayStatus][]
+}
+
+export interface ShotReplayEvent {
+  shot: number
+  t_from: number
+  t_to: number
+  fps: number
+  /** Секунды от t_from. */
+  times: number[]
+  balls: ReplayBall[]
+}
+
+/** Геометрия стола из table_calibrated сессии; координаты — в нормировке потока. */
+export interface ReplayTable {
+  aspect?: number
+  pockets?: Record<string, [number, number]>
+  pocket_radius?: number
+  /** Диаметр шара по X и по Y. */
+  ball_diameter?: [number, number] | null
+}
+
+export interface ShotReplay {
+  shot_id: number
+  shot_no: number
+  table: ReplayTable | null
+  replay: ShotReplayEvent
+}

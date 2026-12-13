@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -105,3 +106,40 @@ func (s *Store) GetShot(ctx context.Context, id int64) (ShotDetail, error) {
 	}
 	return ShotDetail{Shot: shot, Pots: pots, Events: events}, nil
 }
+
+// ShotReplay — траектории шаров удара для виртуального повтора (shot_replay
+// детектора, EVENTS.md §4.6) вместе с геометрией стола сессии.
+type ShotReplay struct {
+	ShotID int64 `json:"shot_id" db:"shot_id"`
+	ShotNo int   `json:"shot_no" db:"shot_no"`
+	// Table — последний table_calibrated / table_recalibrated сессии: лузы,
+	// диаметр шара и пропорции поля. Пусто, если детектор их не прислал.
+	Table json.RawMessage `json:"table" db:"table"`
+	// Replay — событие shot_replay как пришло.
+	Replay json.RawMessage `json:"replay" db:"replay"`
+}
+
+// GetShotReplay возвращает повтор удара. Событие повтора приходит после shot_end и
+// к удару не привязано, поэтому ищется по номеру удара в его сессии. Нет удара или
+// детектор не присылал повтор — ErrNotFound.
+func (s *Store) GetShotReplay(ctx context.Context, shotID int64) (ShotReplay, error) {
+	return one[ShotReplay](s.pool.Query(ctx, replaySelect+" WHERE sh.id = $1", shotID))
+}
+
+// ListTrainingReplays возвращает повторы всех ударов тренировки в порядке ударов.
+// Удары, для которых детектор повтор не присылал, в выдачу не входят.
+func (s *Store) ListTrainingReplays(ctx context.Context, trainingID int64) ([]ShotReplay, error) {
+	return many[ShotReplay](s.pool.Query(ctx,
+		replaySelect+" WHERE sh.training_id = $1 ORDER BY sh.started_at, sh.id", trainingID))
+}
+
+const replaySelect = `
+SELECT sh.id AS shot_id, sh.shot_no, se.calibration AS "table", e.payload AS replay
+FROM shots sh
+JOIN sessions se ON se.id = sh.session_id
+JOIN LATERAL (
+    SELECT payload FROM events
+    WHERE session_id = sh.session_id AND type = 'shot_replay'
+      AND payload->>'shot' = sh.shot_no::text
+    ORDER BY id DESC LIMIT 1
+) e ON true`

@@ -271,6 +271,74 @@ func TestUploadAndStats(t *testing.T) {
 	c.expect(http.StatusBadRequest, "GET", "/api/v1/players/"+itoa(player.ID)+"/stats?tz=Mars/Olympus", nil, nil)
 }
 
+func TestShotReplay(t *testing.T) {
+	c := newServer(t, "")
+	file, err := os.ReadFile(sessionFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Повтор удара 2 приходит после его shot_end, немедленным событием, —
+	// вставляем его перед session_end.
+	lines := bytes.Split(bytes.TrimRight(file, "\n"), []byte("\n"))
+	replay := []byte(`{"t":30.0,"frame":750,"type":"shot_replay","delivery":"immediate","shot":2,` +
+		`"t_from":14.59,"t_to":20.0,"fps":25.0,"times":[0.0,0.04],` +
+		`"balls":[{"id":"white","color":"white","path":[[0.4,0.2],[0.41,0.2]],"status":[[0,"seen"]]}]}`)
+	body := append(bytes.Join(lines[:len(lines)-1], []byte("\n")), '\n')
+	body = append(append(append(body, replay...), '\n'), lines[len(lines)-1]...)
+	c.expect(http.StatusOK, "POST", "/api/v1/events?stream=club1-t1", body, nil)
+
+	var shots struct {
+		Items []struct {
+			ID         int64 `json:"id"`
+			ShotNo     int   `json:"shot_no"`
+			TrainingID int64 `json:"training_id"`
+		} `json:"items"`
+	}
+	var sessions struct {
+		Items []idOnly `json:"items"`
+	}
+	c.expect(http.StatusOK, "GET", "/api/v1/sessions?stream=club1-t1", nil, &sessions)
+	c.expect(http.StatusOK, "GET", "/api/v1/sessions/"+itoa(sessions.Items[0].ID)+"/shots", nil, &shots)
+	if len(shots.Items) != 5 || shots.Items[1].ShotNo != 2 {
+		t.Fatalf("удары: %+v", shots.Items)
+	}
+
+	var got struct {
+		ShotNo int `json:"shot_no"`
+		Table  struct {
+			Type    string               `json:"type"`
+			Pockets map[string][]float64 `json:"pockets"`
+		} `json:"table"`
+		Replay struct {
+			Shot  int `json:"shot"`
+			Balls []struct {
+				ID   string       `json:"id"`
+				Path [][2]float64 `json:"path"`
+			} `json:"balls"`
+		} `json:"replay"`
+	}
+	c.expect(http.StatusOK, "GET", "/api/v1/shots/"+itoa(shots.Items[1].ID)+"/replay", nil, &got)
+	if got.ShotNo != 2 || got.Replay.Shot != 2 || len(got.Replay.Balls) != 1 ||
+		len(got.Replay.Balls[0].Path) != 2 || got.Table.Type != "table_calibrated" || len(got.Table.Pockets) != 6 {
+		t.Fatalf("повтор: %+v", got)
+	}
+	// У удара без повтора — 404, а не пустой ответ.
+	c.expect(http.StatusNotFound, "GET", "/api/v1/shots/"+itoa(shots.Items[0].ID)+"/replay", nil, nil)
+
+	// Повторы тренировки одним ответом: только удары, у которых повтор есть.
+	var all struct {
+		Items []struct {
+			ShotID int64 `json:"shot_id"`
+			ShotNo int   `json:"shot_no"`
+		} `json:"items"`
+	}
+	c.expect(http.StatusOK, "GET", "/api/v1/trainings/"+itoa(shots.Items[1].TrainingID)+"/replays", nil, &all)
+	if len(all.Items) != 1 || all.Items[0].ShotID != shots.Items[1].ID || all.Items[0].ShotNo != 2 {
+		t.Fatalf("повторы тренировки: %+v", all.Items)
+	}
+	c.expect(http.StatusNotFound, "GET", "/api/v1/trainings/999999/replays", nil, nil)
+}
+
 func TestTrainingLifecycle(t *testing.T) {
 	c := newServer(t, "")
 
