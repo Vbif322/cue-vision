@@ -123,17 +123,7 @@ type ShotReplay struct {
 // к удару не привязано, поэтому ищется по номеру удара в его сессии. Нет удара или
 // детектор не присылал повтор — ErrNotFound.
 func (s *Store) GetShotReplay(ctx context.Context, shotID int64) (ShotReplay, error) {
-	return one[ShotReplay](s.pool.Query(ctx, replaySelect+" WHERE sh.id = $1", shotID))
-}
-
-// ListTrainingReplays возвращает повторы всех ударов тренировки в порядке ударов.
-// Удары, для которых детектор повтор не присылал, в выдачу не входят.
-func (s *Store) ListTrainingReplays(ctx context.Context, trainingID int64) ([]ShotReplay, error) {
-	return many[ShotReplay](s.pool.Query(ctx,
-		replaySelect+" WHERE sh.training_id = $1 ORDER BY sh.started_at, sh.id", trainingID))
-}
-
-const replaySelect = `
+	return one[ShotReplay](s.pool.Query(ctx, `
 SELECT sh.id AS shot_id, sh.shot_no, se.calibration AS "table", e.payload AS replay
 FROM shots sh
 JOIN sessions se ON se.id = sh.session_id
@@ -142,4 +132,30 @@ JOIN LATERAL (
     WHERE session_id = sh.session_id AND type = 'shot_replay'
       AND payload->>'shot' = sh.shot_no::text
     ORDER BY id DESC LIMIT 1
-) e ON true`
+) e ON true
+WHERE sh.id = $1`, shotID))
+}
+
+// ListTrainingReplays возвращает повторы всех ударов тренировки в порядке ударов.
+// Удары, для которых детектор повтор не присылал, в выдачу не входят.
+//
+// Номер удара лежит внутри payload, индекса по нему нет, поэтому события сессий
+// тренировки читаются один раз (MATERIALIZED): поиск повтора отдельно для каждого
+// удара перебирал бы их все заново, и время росло бы как квадрат числа ударов.
+func (s *Store) ListTrainingReplays(ctx context.Context, trainingID int64) ([]ShotReplay, error) {
+	return many[ShotReplay](s.pool.Query(ctx, `
+WITH replays AS MATERIALIZED (
+    SELECT DISTINCT ON (session_id, payload->>'shot')
+           session_id, payload->>'shot' AS shot_no, payload
+    FROM events
+    WHERE type = 'shot_replay'
+      AND session_id IN (SELECT session_id FROM shots WHERE training_id = $1)
+    ORDER BY session_id, payload->>'shot', id DESC
+)
+SELECT sh.id AS shot_id, sh.shot_no, se.calibration AS "table", r.payload AS replay
+FROM shots sh
+JOIN sessions se ON se.id = sh.session_id
+JOIN replays r ON r.session_id = sh.session_id AND r.shot_no = sh.shot_no::text
+WHERE sh.training_id = $1
+ORDER BY sh.started_at, sh.id`, trainingID))
+}

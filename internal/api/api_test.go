@@ -283,8 +283,11 @@ func TestShotReplay(t *testing.T) {
 	replay := []byte(`{"t":30.0,"frame":750,"type":"shot_replay","delivery":"immediate","shot":2,` +
 		`"t_from":14.59,"t_to":20.0,"fps":25.0,"times":[0.0,0.04],` +
 		`"balls":[{"id":"white","color":"white","path":[[0.4,0.2],[0.41,0.2]],"status":[[0,"seen"]]}]}`)
-	body := append(bytes.Join(lines[:len(lines)-1], []byte("\n")), '\n')
-	body = append(append(append(body, replay...), '\n'), lines[len(lines)-1]...)
+	// Более ранний повтор того же удара: в выдачу должен попасть последний.
+	stale := []byte(`{"t":29.0,"frame":725,"type":"shot_replay","delivery":"immediate","shot":2,` +
+		`"t_from":14.59,"t_to":19.0,"fps":25.0,"times":[0.0],"balls":[]}`)
+	body := bytes.Join(append(append([][]byte{}, lines[:len(lines)-1]...),
+		stale, replay, lines[len(lines)-1]), []byte("\n"))
 	c.expect(http.StatusOK, "POST", "/api/v1/events?stream=club1-t1", body, nil)
 
 	var shots struct {
@@ -330,10 +333,14 @@ func TestShotReplay(t *testing.T) {
 		Items []struct {
 			ShotID int64 `json:"shot_id"`
 			ShotNo int   `json:"shot_no"`
+			Replay struct {
+				Balls []json.RawMessage `json:"balls"`
+			} `json:"replay"`
 		} `json:"items"`
 	}
 	c.expect(http.StatusOK, "GET", "/api/v1/trainings/"+itoa(shots.Items[1].TrainingID)+"/replays", nil, &all)
-	if len(all.Items) != 1 || all.Items[0].ShotID != shots.Items[1].ID || all.Items[0].ShotNo != 2 {
+	if len(all.Items) != 1 || all.Items[0].ShotID != shots.Items[1].ID || all.Items[0].ShotNo != 2 ||
+		len(all.Items[0].Replay.Balls) != 1 {
 		t.Fatalf("повторы тренировки: %+v", all.Items)
 	}
 	c.expect(http.StatusNotFound, "GET", "/api/v1/trainings/999999/replays", nil, nil)
