@@ -74,15 +74,17 @@ const replayByShot = computed(() => {
         Схемы по координатам, которые увидела система. Наведите на удар, чтобы проиграть повтор.
       </p>
       <p v-if="shots.error.value" class="error">Не удалось загрузить удары: {{ shots.error.value.message }}</p>
-      <p v-else-if="replays.error.value" class="error">
+      <!-- Без повторов удары всё равно показываем: номер, исход и забитые шары есть и без них. -->
+      <p v-if="replays.error.value" class="error">
         Не удалось загрузить повторы: {{ replays.error.value.message }}
       </p>
-      <div v-else-if="shots.data.value" class="shots">
+      <div v-if="!shots.error.value && shots.data.value" class="shots">
         <ReplayCard
           v-for="shot in shots.data.value.items"
           :key="shot.id"
           :shot="shot"
           :replay="replayByShot.get(shot.id)"
+          :replay-failed="!!replays.error.value"
         />
       </div>
     </template>

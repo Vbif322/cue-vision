@@ -5,7 +5,7 @@ import type { Shot, ShotReplay } from '@/api'
 import { formatTime, outcomeLabel } from '@/lib/format'
 import { drawReplay, replayDuration, tableGeometry } from '@/lib/replay'
 
-const props = defineProps<{ shot: Shot; replay?: ShotReplay }>()
+const props = defineProps<{ shot: Shot; replay?: ShotReplay; replayFailed?: boolean }>()
 
 /** Пауза в конце круга, чтобы успеть рассмотреть, где остановились шары. */
 const HOLD_S = 0.8
@@ -88,7 +88,7 @@ onBeforeUnmount(() => {
   >
     <div ref="box" class="card__table">
       <canvas v-if="replay" ref="canvas" />
-      <div v-else class="card__empty muted">Повтора нет</div>
+      <div v-else class="card__empty muted">{{ replayFailed ? 'Повтор не загрузился' : 'Повтора нет' }}</div>
     </div>
     <header class="card__head">
       <span class="card__no">№ {{ shot.shot_no }}</span>
