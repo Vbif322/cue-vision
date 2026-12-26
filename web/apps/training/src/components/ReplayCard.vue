@@ -88,7 +88,9 @@ onBeforeUnmount(() => {
   >
     <div ref="box" class="card__table">
       <canvas v-if="replay" ref="canvas" />
-      <div v-else class="card__empty muted">{{ replayFailed ? 'Повтор не загрузился' : 'Повтора нет' }}</div>
+      <div v-else class="card__empty muted">{{
+        shot.status === 'open' ? 'Удар идёт…' : replayFailed ? 'Повтор не загрузился' : 'Повтора нет'
+      }}</div>
     </div>
     <header class="card__head">
       <span class="card__no">№ {{ shot.shot_no }}</span>

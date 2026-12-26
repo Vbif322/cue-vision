@@ -40,7 +40,7 @@ const (
 	queueSize     = 2048
 	ingestRetries = 3
 	backoffMin    = time.Second
-	backoffMax    = 30 * time.Second
+	backoffMax    = 5 * time.Second
 )
 
 // Status — состояние подключения к детектору.

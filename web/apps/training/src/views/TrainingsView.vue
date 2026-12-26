@@ -2,16 +2,20 @@
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
-import { trainingsApi, type TrainingStatus } from '@/api'
+import { detectorsApi, trainingsApi, type TrainingStatus } from '@/api'
 import { useAsync } from '@/composables/useAsync'
-import { formatDateTime, formatPercent } from '@/lib/format'
+import { usePolling } from '@/composables/usePolling'
+import { formatDateTime, formatPercent, formatTime } from '@/lib/format'
 
 const status = ref<TrainingStatus | ''>('')
 
-const { data, error, loading } = useAsync(
+const { data, error, loading, reload } = useAsync(
   (signal) => trainingsApi.list({ status: status.value || undefined, limit: 50 }, signal),
   [status],
 )
+const detectors = useAsync((signal) => detectorsApi.list(signal))
+
+usePolling(() => Promise.all([reload(), detectors.reload()]), 5000)
 </script>
 
 <template>
@@ -24,6 +28,14 @@ const { data, error, loading } = useAsync(
         <option value="finished">Завершены</option>
       </select>
     </div>
+
+    <p v-for="d in detectors.data.value?.items" :key="d.stream" class="detector muted">
+      <span class="dot" :class="{ 'dot--on': d.connected }" />
+      Детектор {{ d.stream }}:
+      <template v-if="d.connected">на связи, последнее событие {{ formatTime(d.last_event_at) }}</template>
+      <template v-else>нет связи</template>
+      <template v-if="d.dropped"> · потеряно событий: {{ d.dropped }}</template>
+    </p>
 
     <p v-if="error" class="error">Не удалось загрузить: {{ error.message }}</p>
     <p v-else-if="loading && !data" class="muted">Загрузка…</p>
@@ -66,6 +78,20 @@ const { data, error, loading } = useAsync(
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+.detector {
+  margin: 0 0 12px;
+}
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--miss);
+}
+.dot--on {
+  background: var(--pot);
 }
 .badge {
   margin-left: 8px;
