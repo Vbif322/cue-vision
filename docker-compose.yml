@@ -40,5 +40,15 @@ services:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
+  # Фронт тренировок без Node на машине: docker compose --profile local up -d
+  web:
+    build: ./web
+    profiles: ["local"]
+    depends_on:
+      - app
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8081}:80"
+    restart: unless-stopped
+
 volumes:
   pgdata:

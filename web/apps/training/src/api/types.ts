@@ -178,6 +178,17 @@ export interface IngestResult {
   errors?: LineError[]
 }
 
+// --- подключения к детекторам (internal/detector/manager.go) ---
+
+export interface Detector {
+  stream: string
+  connected: boolean
+  last_event_at?: string
+  events: number
+  dropped: number
+  last_error?: string
+}
+
 // --- пользователи и вход (internal/store/users.go, internal/api/auth.go) ---
 
 export type Role = 'admin' | 'staff'

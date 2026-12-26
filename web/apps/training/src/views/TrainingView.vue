@@ -5,12 +5,13 @@ import { trainingsApi, type ShotReplay } from '@/api'
 import ReplayCard from '@/components/ReplayCard.vue'
 import StatTile from '@/components/StatTile.vue'
 import { useAsync } from '@/composables/useAsync'
+import { usePolling } from '@/composables/usePolling'
 import { formatDateTime, formatDuration, formatNumber, formatPercent, pocketLabel } from '@/lib/format'
 
 const props = defineProps<{ id: number }>()
 
 const stats = useAsync((signal) => trainingsApi.stats(props.id, signal), [() => props.id])
-const shots = useAsync((signal) => trainingsApi.shots(props.id, { limit: 200 }, signal), [() => props.id])
+const shots = useAsync((signal) => trainingsApi.shots(props.id, { limit: 1000 }, signal), [() => props.id])
 const replays = useAsync((signal) => trainingsApi.replays(props.id, signal), [() => props.id])
 
 const training = computed(() => stats.data.value?.training)
@@ -21,6 +22,30 @@ const replayByShot = computed(() => {
   for (const r of replays.data.value?.items ?? []) map.set(r.shot_id, r)
   return map
 })
+
+// Пока тренировка идёт, новые удары — сверху: их сверяют с тем, что было на столе.
+const isActive = computed(() => training.value?.status === 'active')
+const shotList = computed(() => {
+  const items = shots.data.value?.items ?? []
+  return isActive.value ? items.toReversed() : items
+})
+
+/** Сколько ждать повтор после начала удара: старые удары без повтора его уже не получат. */
+const REPLAY_WAIT_MS = 120_000
+
+async function refresh() {
+  await Promise.all([stats.reload(), shots.reload()])
+  // Повторы всей тренировки — мегабайты, поэтому только когда появился удар без повтора.
+  const awaited = shots.data.value?.items.some(
+    (shot) =>
+      shot.status !== 'open' &&
+      !replayByShot.value.has(shot.id) &&
+      Date.now() - Date.parse(shot.started_at) < REPLAY_WAIT_MS,
+  )
+  if (awaited) await replays.reload()
+}
+
+usePolling(refresh, 3000, () => isActive.value)
 </script>
 
 <template>
@@ -80,7 +105,7 @@ const replayByShot = computed(() => {
       </p>
       <div v-if="!shots.error.value && shots.data.value" class="shots">
         <ReplayCard
-          v-for="shot in shots.data.value.items"
+          v-for="shot in shotList"
           :key="shot.id"
           :shot="shot"
           :replay="replayByShot.get(shot.id)"

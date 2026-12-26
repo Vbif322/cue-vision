@@ -1,5 +1,6 @@
 export { ApiError, setUnauthorizedHandler } from './http'
 export { authApi, usersApi } from './auth'
+export { detectorsApi } from './detectors'
 export { eventsApi } from './events'
 export { playersApi } from './players'
 export { shotsApi } from './shots'
